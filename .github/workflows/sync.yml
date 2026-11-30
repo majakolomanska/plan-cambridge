@@ -34,6 +34,7 @@ jobs:
         env:
           AZURE_EMAIL: ${{ secrets.AZURE_EMAIL }}
           AZURE_PASSWORD: ${{ secrets.AZURE_PASSWORD }}
+          PANEL_PASSPHRASE: ${{ secrets.PANEL_PASSPHRASE }}
         run: python sync.py
 
       - name: Zrzuty debugowe
