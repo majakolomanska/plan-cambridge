@@ -1,0 +1,56 @@
+name: Sync Cambridge
+
+on:
+  schedule:
+    - cron: '0 5,8,11,14,17,20 * * *'   # co ~3 h w godzinach dziennych (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalacja zależności
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Pobranie danych z Cambridge
+        env:
+          AZURE_EMAIL: ${{ secrets.AZURE_EMAIL }}
+          AZURE_PASSWORD: ${{ secrets.AZURE_PASSWORD }}
+        run: python sync.py
+
+      - name: Zrzuty debugowe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug
+          path: |
+            debug_*.png
+            debug_*.html
+          if-no-files-found: ignore
+          retention-days: 5
+
+      - name: Publikacja na GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public
+          publish_branch: gh-pages
+          keep_files: false
