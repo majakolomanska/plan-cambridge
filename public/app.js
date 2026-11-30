@@ -467,15 +467,25 @@ async function loadAccount(acct, passphrase) {
 }
 function icsUrl(acct, token) { return acct.data.replace(/[^/]*$/, '') + 'plan-' + token + '.ics'; }
 
-function showLogin(preErr) {
+// Logowanie samym kodem: panel sam wykrywa, do którego konta pasuje kod
+// (kod odszyfrowuje tylko dane swojego właściciela). Nazwy kont nie są pokazywane.
+async function tryLogin(pass) {
   const accs = accounts();
-  const lastId = store.get('acct', accs[0].id);
-  const multi = accs.length > 1;
+  const lastId = store.get('acct', null);
+  const order = accs.slice().sort((a, b) => (a.id === lastId ? -1 : b.id === lastId ? 1 : 0)); // najpierw ostatnie konto
+  let networkErr = null;
+  for (const acct of order) {
+    try { const db = await loadAccount(acct, pass); return { acct, db }; }
+    catch (e) { if (!e.badPass) networkErr = e; }
+  }
+  if (networkErr) throw networkErr;
+  const bad = new Error('bad-pass'); bad.badPass = true; throw bad;
+}
+function showLogin(preErr) {
   $app.innerHTML = `<div class="auth"><div class="glass">
     <div class="brand-mark"></div><h1>Cambridge+</h1>
     <p>Podaj kod dostępu, aby odblokować panel.</p>
     <form id="lf">
-      ${multi ? `<div class="field"><label>Konto</label><select class="input" name="acct">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === lastId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>Kod dostępu</label><input class="input" type="password" name="pass" autocomplete="current-password" required autofocus></div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink-2);padding-left:2px"><input type="checkbox" name="remember" checked style="width:auto">Zapamiętaj mnie na tym urządzeniu</label>
       <button class="btn primary" style="justify-content:center;padding:12px;margin-top:4px">Wejdź</button>
@@ -484,17 +494,15 @@ function showLogin(preErr) {
   document.getElementById('lf').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target, btn = f.querySelector('button');
-    const acct = accs.find((a) => a.id === (f.acct ? f.acct.value : accs[0].id)) || accs[0];
-    const pass = f.pass.value;
     btn.innerHTML = '<span class="spin"></span>';
     try {
-      DB = await loadAccount(acct, pass);
-      ACCOUNT = acct; PASS = pass;
+      const { acct, db } = await tryLogin(f.pass.value);
+      DB = db; ACCOUNT = acct; PASS = f.pass.value;
       store.set('acct', acct.id);
-      if (f.remember.checked) store.set('pass:' + acct.id, pass); else store.del && store.del('pass:' + acct.id);
+      if (f.remember.checked) store.set('pass:' + acct.id, f.pass.value); else store.del('pass:' + acct.id);
       start();
     } catch (err) {
-      document.getElementById('le').textContent = err.badPass ? 'Zły kod dostępu.' : err.message;
+      document.getElementById('le').textContent = err.badPass ? 'Zły kod dostępu.' : (err.message || 'Błąd połączenia.');
       btn.textContent = 'Wejdź';
     }
   });
