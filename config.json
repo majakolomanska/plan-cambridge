@@ -1,0 +1,8 @@
+{
+  "weeks_my": 8,
+  "weeks_rooms": 2,
+  "weeks_programs": 4,
+  "programs": [
+    { "course": "10", "mode": "1", "semester": "3", "limit": 2 }
+  ]
+}
