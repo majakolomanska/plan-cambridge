@@ -467,34 +467,37 @@ async function loadAccount(acct, passphrase) {
 }
 function icsUrl(acct, token) { return acct.data.replace(/[^/]*$/, '') + 'plan-' + token + '.ics'; }
 
+// Logowanie: użytkownik (wpisywany ręcznie) + hasło. Nazwa wskazuje konto, hasło je odszyfrowuje.
+function findAccount(typed) {
+  const u = (typed || '').trim().toLowerCase();
+  return accounts().find((a) => (a.name || '').toLowerCase() === u || (a.id || '').toLowerCase() === u) || null;
+}
 function showLogin(preErr) {
-  const accs = accounts();
-  const lastId = store.get('acct', accs[0].id);
-  const multi = accs.length > 1;
+  const lastUser = store.get('user', '');
   $app.innerHTML = `<div class="auth"><div class="glass">
     <div class="brand-mark"></div><h1>Cambridge+</h1>
-    <p>Podaj kod dostępu, aby odblokować panel.</p>
+    <p>Zaloguj się, aby odblokować panel.</p>
     <form id="lf">
-      ${multi ? `<div class="field"><label>Konto</label><select class="input" name="acct">${accs.map((a) => `<option value="${esc(a.id)}" ${a.id === lastId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
-      <div class="field"><label>Kod dostępu</label><input class="input" type="password" name="pass" autocomplete="current-password" required autofocus></div>
+      <div class="field"><label>Użytkownik</label><input class="input" type="text" name="user" autocapitalize="words" autocomplete="username" value="${esc(lastUser)}" placeholder="np. Remi" required ${lastUser ? '' : 'autofocus'}></div>
+      <div class="field"><label>Hasło</label><input class="input" type="password" name="pass" autocomplete="current-password" required ${lastUser ? 'autofocus' : ''}></div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--ink-2);padding-left:2px"><input type="checkbox" name="remember" checked style="width:auto">Zapamiętaj mnie na tym urządzeniu</label>
       <button class="btn primary" style="justify-content:center;padding:12px;margin-top:4px">Wejdź</button>
       <div class="err" id="le">${preErr ? esc(preErr) : ''}</div>
     </form></div></div>`;
   document.getElementById('lf').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = e.target, btn = f.querySelector('button');
-    const acct = accs.find((a) => a.id === (f.acct ? f.acct.value : accs[0].id)) || accs[0];
-    const pass = f.pass.value;
+    const f = e.target, btn = f.querySelector('button'), err = document.getElementById('le');
+    const acct = findAccount(f.user.value);
+    if (!acct) { err.textContent = 'Nie ma takiego użytkownika.'; return; }
     btn.innerHTML = '<span class="spin"></span>';
     try {
-      DB = await loadAccount(acct, pass);
-      ACCOUNT = acct; PASS = pass;
-      store.set('acct', acct.id);
-      if (f.remember.checked) store.set('pass:' + acct.id, pass); else store.del && store.del('pass:' + acct.id);
+      DB = await loadAccount(acct, f.pass.value);
+      ACCOUNT = acct; PASS = f.pass.value;
+      store.set('acct', acct.id); store.set('user', f.user.value.trim());
+      if (f.remember.checked) store.set('pass:' + acct.id, f.pass.value); else store.del('pass:' + acct.id);
       start();
-    } catch (err) {
-      document.getElementById('le').textContent = err.badPass ? 'Zły kod dostępu.' : err.message;
+    } catch (er) {
+      err.textContent = er.badPass ? 'Złe hasło.' : (er.message || 'Błąd połączenia.');
       btn.textContent = 'Wejdź';
     }
   });
